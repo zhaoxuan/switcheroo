@@ -15,6 +15,7 @@ fn replacement_flags(
     mut flags: CGEventFlags,
     key: KeyCode,
     strip: Option<Modifier>,
+    add: Modifiers,
 ) -> CGEventFlags {
     // 同时移除 macOS 的左右修饰键标志，保留其他按键的状态。
     let mask = match strip {
@@ -25,6 +26,17 @@ fn replacement_flags(
         None => 0,
     };
     flags.remove(CGEventFlags::from_bits_retain(mask));
+
+    for (enabled, flag) in [
+        (add.ctrl, CGEventFlags::CGEventFlagControl),
+        (add.shift, CGEventFlags::CGEventFlagShift),
+        (add.option, CGEventFlags::CGEventFlagAlternate),
+        (add.cmd, CGEventFlags::CGEventFlagCommand),
+    ] {
+        if enabled {
+            flags.insert(flag);
+        }
+    }
 
     if matches!(key, KeyCode::HOME | KeyCode::END) {
         flags.insert(CGEventFlags::CGEventFlagSecondaryFn);
@@ -115,18 +127,18 @@ pub fn run(engine: Engine) -> Result<(), String> {
             match action {
                 Action::Pass => Some(cg_event.clone()),
                 Action::Suppress => None,
-                Action::Replace(new_keycode) | Action::ConditionalReplace(new_keycode, _) => {
+                Action::Replace(new_keycode) | Action::ConditionalReplace(new_keycode, _, _) => {
                     let event = cg_event.clone();
                     event.set_integer_value_field(
                         EventField::KEYBOARD_EVENT_KEYCODE,
                         i64::from(new_keycode.0),
                     );
 
-                    let strip = match action {
-                        Action::ConditionalReplace(_, modifier) => Some(modifier),
-                        _ => None,
+                    let (strip, add) = match action {
+                        Action::ConditionalReplace(_, modifier, add) => (Some(modifier), add),
+                        _ => (None, Modifiers::default()),
                     };
-                    event.set_flags(replacement_flags(cg_event.get_flags(), new_keycode, strip));
+                    event.set_flags(replacement_flags(cg_event.get_flags(), new_keycode, strip, add));
 
                     Some(event)
                 }
@@ -172,16 +184,45 @@ mod tests {
     use super::*;
 
     #[test]
+    fn target_flags_are_added_after_stripping_trigger() {
+        let ctrl = CGEventFlags::CGEventFlagControl;
+        let shift = CGEventFlags::CGEventFlagShift;
+        let option = CGEventFlags::CGEventFlagAlternate;
+        let mut add = Modifiers {
+            option: true,
+            ..Modifiers::default()
+        };
+        assert_eq!(
+            replacement_flags(ctrl, KeyCode::DELETE, Some(Modifier::Ctrl), add),
+            option
+        );
+        add.cmd = true;
+        add.ctrl = true;
+        assert_eq!(
+            replacement_flags(
+                ctrl | shift | option,
+                KeyCode::DELETE,
+                Some(Modifier::Ctrl),
+                add
+            ),
+            ctrl | shift | option | CGEventFlags::CGEventFlagCommand
+        );
+    }
+
+    #[test]
     fn navigation_preserves_shift_and_adds_fn() {
         let shift = CGEventFlags::CGEventFlagShift;
         let input =
             shift | CGEventFlags::CGEventFlagControl | CGEventFlags::from_bits_retain(0x2001);
         for key in [KeyCode::HOME, KeyCode::END] {
             assert_eq!(
-                replacement_flags(input, key, Some(Modifier::Ctrl)),
+                replacement_flags(input, key, Some(Modifier::Ctrl), Modifiers::default()),
                 shift | CGEventFlags::CGEventFlagSecondaryFn
             );
         }
-        assert_eq!(replacement_flags(input, KeyCode::LEFT_ARROW, None), input);
+        assert_eq!(
+            replacement_flags(input, KeyCode::LEFT_ARROW, None, Modifiers::default()),
+            input
+        );
     }
 }

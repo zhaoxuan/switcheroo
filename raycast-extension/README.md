@@ -73,6 +73,15 @@ actionable error with install instructions.
 - **View Logs** — View recent Switcheroo log output
 - **Edit Config** — Open Switcheroo config in your default editor
 
+### Map Ctrl+W to Option+Delete
+
+1. Open **Add Remap** and set **Type** to **Conditional Remap**.
+2. Set **Modifier** to `ctrl`, **From Key** to `w`, and **To Key** to `delete`.
+3. Select `option` under **To Modifiers**, then choose **Add Remap**.
+
+**To Modifiers** lets you select multiple modifiers for the target key. Leave it empty to remove only the
+triggering modifier and keep any other modifiers you hold.
+
 ## Local install before Store approval
 
 Requires Raycast and Node.js/npm. The latest submitted extension is on the PR's fork branch; it may be ahead of the copy in the daemon repository:

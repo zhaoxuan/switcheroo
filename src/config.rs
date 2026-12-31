@@ -1,4 +1,4 @@
-use crate::keycode::{self, KeyCode};
+use crate::keycode::{self, KeyCode, Modifiers};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -44,6 +44,8 @@ fn default_tap_hold_timeout() -> u64 {
 
 #[derive(Debug, Deserialize)]
 pub struct RawConditionalRemap {
+    #[serde(default)]
+    pub to_modifiers: Vec<String>,
     pub modifier: String,
     pub from: String,
     pub to: String,
@@ -103,6 +105,7 @@ pub struct ConditionalRemap {
     pub modifier: Modifier,
     pub from: KeyCode,
     pub to: KeyCode,
+    pub to_modifiers: Modifiers,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,7 +201,21 @@ impl Config {
                     .ok_or_else(|| format!("Unknown key: {}", r.from))?;
                 let to =
                     keycode::parse_key(&r.to).ok_or_else(|| format!("Unknown key: {}", r.to))?;
-                Ok(ConditionalRemap { modifier, from, to })
+                let mut to_modifiers = Modifiers::default();
+                for name in r.to_modifiers {
+                    match parse_modifier(&name)? {
+                        Modifier::Ctrl => to_modifiers.ctrl = true,
+                        Modifier::Shift => to_modifiers.shift = true,
+                        Modifier::Option => to_modifiers.option = true,
+                        Modifier::Cmd => to_modifiers.cmd = true,
+                    }
+                }
+                Ok(ConditionalRemap {
+                    modifier,
+                    from,
+                    to,
+                    to_modifiers,
+                })
             })
             .collect::<Result<Vec<_>, String>>()?;
 
@@ -377,6 +394,30 @@ to = "left_arrow"
             msg.contains("super"),
             "error should mention the bad modifier: {msg}"
         );
+    }
+
+    #[test]
+    fn conditional_target_modifiers() {
+        let rule = "[[conditional_remap]]\nmodifier='ctrl'\nfrom='w'\nto='delete'\n";
+        for field in ["", "to_modifiers=[]"] {
+            let config = Config::from_raw(raw_config(&format!("{rule}{field}"))).unwrap();
+            assert_eq!(
+                config.conditional_remaps[0].to_modifiers,
+                Modifiers::default()
+            );
+        }
+        let raw = raw_config(&format!("{rule}to_modifiers=['alt','Option','command']"));
+        let config = Config::from_raw(raw).unwrap();
+        assert_eq!(
+            config.conditional_remaps[0].to_modifiers,
+            Modifiers {
+                option: true,
+                cmd: true,
+                ..Modifiers::default()
+            }
+        );
+        let bad = raw_config(&format!("{rule}to_modifiers=['super']"));
+        assert!(Config::from_raw(bad).unwrap_err().contains("super"));
     }
 
     // --- parse_modifier ---
