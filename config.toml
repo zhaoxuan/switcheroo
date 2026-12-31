@@ -45,6 +45,13 @@ modifier = "ctrl"
 from = "l"
 to = "right_arrow"
 
+# Ctrl+W → Option+Delete (delete the previous word)
+# [[conditional_remap]]
+# modifier = "ctrl"
+# from = "w"
+# to = "delete"
+# to_modifiers = ["option"]
+
 # Chords: keys pressed simultaneously within a time window
 [[chord]]
 keys = ["left_shift", "right_shift"]

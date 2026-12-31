@@ -31,6 +31,7 @@ export interface RawRemap {
 }
 
 export interface RawConditionalRemap {
+  to_modifiers?: string[];
   modifier: string;
   from: string;
   to: string;
@@ -100,8 +101,9 @@ function formatConditionalRemap(r: RawConditionalRemap): {
   title: string;
   subtitle: string;
 } {
+  const target = [...(r.to_modifiers ?? []), r.to].join(" + ");
   return {
-    title: `${r.modifier} + ${r.from} → ${r.to}`,
+    title: `${r.modifier} + ${r.from} → ${target}`,
     subtitle: "Conditional Remap",
   };
 }
@@ -168,6 +170,9 @@ export function writeConfig(config: RawConfig): void {
     for (const r of config.conditional_remap) {
       lines.push("[[conditional_remap]]");
       lines.push(`modifier = "${r.modifier}"`);
+      if (r.to_modifiers?.length) {
+        lines.push(`to_modifiers = ${JSON.stringify(r.to_modifiers)}`);
+      }
       lines.push(`from = "${r.from}"`);
       lines.push(`to = "${r.to}"`);
       lines.push("");
@@ -262,10 +267,16 @@ export function addConditionalRemap(
   modifier: string,
   from: string,
   to: string,
+  toModifiers: string[] = [],
 ): void {
   const config = readConfig();
   if (!config.conditional_remap) config.conditional_remap = [];
-  config.conditional_remap.push({ modifier, from, to });
+  config.conditional_remap.push({
+    modifier,
+    from,
+    to,
+    to_modifiers: toModifiers,
+  });
   writeConfig(config);
 }
 

@@ -38,6 +38,20 @@ interface RemapFormProps {
   editItem?: RemapItem;
 }
 
+function normalizeModifier(name: string) {
+  const value = name.toLowerCase();
+  switch (value) {
+    case "alt":
+      return "option";
+    case "command":
+      return "cmd";
+    case "control":
+      return "ctrl";
+    default:
+      return value;
+  }
+}
+
 function getDefaultValues(editItem?: RemapItem) {
   if (!editItem) return {};
   const raw = editItem.raw;
@@ -52,7 +66,12 @@ function getDefaultValues(editItem?: RemapItem) {
     }
     case "conditional_remap": {
       const r = raw as RawConditionalRemap;
-      return { modifier: r.modifier, from: r.from, to: r.to };
+      return {
+        modifier: normalizeModifier(r.modifier),
+        from: r.from,
+        to: r.to === "backspace" ? "delete" : r.to,
+        to_modifiers: [...new Set(r.to_modifiers?.map(normalizeModifier))],
+      };
     }
     case "tap_hold": {
       const r = raw as RawTapHold;
@@ -97,6 +116,7 @@ export function AddRemapForm({ onAdd, editItem }: RemapFormProps) {
           case "conditional_remap":
             data = {
               modifier: values.modifier,
+              to_modifiers: values.to_modifiers,
               from: values.from,
               to: values.to,
             };
@@ -133,6 +153,7 @@ export function AddRemapForm({ onAdd, editItem }: RemapFormProps) {
               values.modifier as string,
               values.from as string,
               values.to as string,
+              values.to_modifiers as string[],
             );
             break;
           case "tap_hold":
@@ -279,6 +300,15 @@ export function AddRemapForm({ onAdd, editItem }: RemapFormProps) {
               <Form.Dropdown.Item key={k} value={k} title={k} />
             ))}
           </Form.Dropdown>
+          <Form.TagPicker
+            id="to_modifiers"
+            title="To Modifiers"
+            defaultValue={defaults.to_modifiers}
+          >
+            {MODIFIER_NAMES.map((m) => (
+              <Form.TagPicker.Item key={m} value={m} title={m} />
+            ))}
+          </Form.TagPicker>
         </>
       )}
 

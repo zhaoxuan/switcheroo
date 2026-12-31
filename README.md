@@ -246,11 +246,35 @@ other held modifiers. Key repeats and key-up events still use the mapped key if 
 
 | Field | Values |
 |-------|--------|
-| `modifier` | `ctrl`, `shift`, `option`/`alt`, `cmd`/`command` |
+| `modifier` | `ctrl`/`control`, `shift`, `option`/`alt`, `cmd`/`command` |
 | `from` | Any key name (see below) |
 | `to` | Any key name (see below) |
+| `to_modifiers` | Optional array of modifier names (same as `modifier`). Defaults to `[]`. |
 
-For example, map Ctrl+A to Home and Ctrl+E to End:
+To delete the previous word in macOS text fields, map Ctrl+W to Option+Delete:
+
+```toml
+[[conditional_remap]]
+modifier = "ctrl"
+from = "w"
+to = "delete"
+to_modifiers = ["option"]
+```
+
+| Input | Output |
+|-------|--------|
+| Ctrl+W | Option+Delete |
+| Ctrl+Shift+W | Option+Shift+Delete |
+| Ctrl+Option+W | Option+Delete |
+| W | W |
+
+Switcheroo removes the triggering modifier before adding `to_modifiers`.
+You can combine modifiers, e.g. `["cmd", "shift"]`. Repeated modifiers have no additional effect.
+
+Switcheroo sets macOS flags on the remapped event without sending separate modifier key presses or releases.
+Key repeats and key-up events retain the target modifiers even if you release the triggering modifier first.
+
+To map Ctrl+A to Home and Ctrl+E to End without adding modifiers:
 
 ```toml
 [[conditional_remap]]

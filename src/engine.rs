@@ -6,7 +6,7 @@ use std::time::Instant;
 /// The remap engine processes key events and decides what to do with them.
 pub struct Engine {
     config: Config,
-    active_remaps: HashMap<KeyCode, (KeyCode, Modifier)>,
+    active_remaps: HashMap<KeyCode, (KeyCode, Modifier, Modifiers)>,
     chord_state: ChordState,
     tap_hold_state: Vec<TapHoldState>,
 }
@@ -39,7 +39,7 @@ pub enum Action {
     Suppress,
     /// Suppress the original and emit a different key (with no modifiers forced)
     Replace(KeyCode),
-    ConditionalReplace(KeyCode, Modifier),
+    ConditionalReplace(KeyCode, Modifier, Modifiers),
     /// Emit a synthetic key tap (down + up) after suppressing the original
     EmitTap(KeyCode),
 }
@@ -100,8 +100,8 @@ impl Engine {
         }
 
         // If this key-up corresponds to a conditional remap, replace the key-up too
-        if let Some((to, modifier)) = self.active_remaps.remove(&keycode) {
-            return Action::ConditionalReplace(to, modifier);
+        if let Some((to, modifier, add)) = self.active_remaps.remove(&keycode) {
+            return Action::ConditionalReplace(to, modifier, add);
         }
 
         Action::Pass
@@ -191,15 +191,19 @@ impl Engine {
         modifiers: Modifiers,
     ) -> Option<Action> {
         // 修饰键可能先松开，连发和抬键仍需对应首次按下的目标键。
-        if let Some(&(to, modifier)) = self.active_remaps.get(&keycode) {
-            return Some(Action::ConditionalReplace(to, modifier));
+        if let Some(&(to, modifier, add)) = self.active_remaps.get(&keycode) {
+            return Some(Action::ConditionalReplace(to, modifier, add));
         }
 
         for remap in &self.config.conditional_remaps {
             if keycode == remap.from && modifiers.is_active(remap.modifier) {
                 self.active_remaps
-                    .insert(keycode, (remap.to, remap.modifier));
-                return Some(Action::ConditionalReplace(remap.to, remap.modifier));
+                    .insert(keycode, (remap.to, remap.modifier, remap.to_modifiers));
+                return Some(Action::ConditionalReplace(
+                    remap.to,
+                    remap.modifier,
+                    remap.to_modifiers,
+                ));
             }
         }
         None
@@ -340,6 +344,7 @@ mod tests {
     fn conditional_remap_ctrl_h_to_left_arrow() {
         let config = Config {
             conditional_remaps: vec![ConditionalRemap {
+                to_modifiers: Modifiers::default(),
                 modifier: Modifier::Ctrl,
                 from: KeyCode::H,
                 to: KeyCode::LEFT_ARROW,
@@ -351,7 +356,7 @@ mod tests {
         assert!(
             matches!(
                 action,
-                Action::ConditionalReplace(KeyCode::LEFT_ARROW, Modifier::Ctrl)
+                Action::ConditionalReplace(KeyCode::LEFT_ARROW, Modifier::Ctrl, _)
             ),
             "expected ConditionalReplace(LEFT_ARROW, Ctrl)"
         );
@@ -362,6 +367,7 @@ mod tests {
         for (from, to) in [(KeyCode::A, KeyCode::HOME), (KeyCode::E, KeyCode::END)] {
             let mut engine = Engine::new(Config {
                 conditional_remaps: vec![ConditionalRemap {
+                    to_modifiers: Modifiers::default(),
                     modifier: Modifier::Ctrl,
                     from,
                     to,
@@ -379,7 +385,9 @@ mod tests {
                 engine.on_key_down(from, no_modifiers()),
                 engine.on_key_up(from),
             ] {
-                assert!(matches!(action, Action::ConditionalReplace(k, Modifier::Ctrl) if k == to));
+                assert!(
+                    matches!(action, Action::ConditionalReplace(k, Modifier::Ctrl, _) if k == to)
+                );
             }
             assert!(matches!(
                 engine.on_key_down(from, no_modifiers()),
@@ -389,9 +397,40 @@ mod tests {
     }
 
     #[test]
+    fn target_modifiers_survive_trigger_release() {
+        let target = Modifiers {
+            option: true,
+            ..Modifiers::default()
+        };
+        let mut engine = Engine::new(Config {
+            conditional_remaps: vec![ConditionalRemap {
+                modifier: Modifier::Ctrl,
+                from: KeyCode::W,
+                to: KeyCode::DELETE,
+                to_modifiers: target,
+            }],
+            ..empty_config()
+        });
+        for action in [
+            engine.on_key_down(KeyCode::W, ctrl_held()),
+            engine.on_key_down(KeyCode::W, no_modifiers()),
+            engine.on_key_up(KeyCode::W),
+        ] {
+            assert!(
+                matches!(action, Action::ConditionalReplace(KeyCode::DELETE, Modifier::Ctrl, add) if add == target)
+            );
+        }
+        assert!(matches!(
+            engine.on_key_down(KeyCode::W, no_modifiers()),
+            Action::Pass
+        ));
+    }
+
+    #[test]
     fn conditional_remap_h_without_modifier_passes_through() {
         let config = Config {
             conditional_remaps: vec![ConditionalRemap {
+                to_modifiers: Modifiers::default(),
                 modifier: Modifier::Ctrl,
                 from: KeyCode::H,
                 to: KeyCode::LEFT_ARROW,
